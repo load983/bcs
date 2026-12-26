@@ -184,7 +184,7 @@ exports.updateUser = async (req, res) => {
 exports.setPassword = async (req, res) => {
   try {
     if (!isId(req.params.id)) return res.status(400).json({ message: 'ভুল আইডি' });
-    const user = await User.findById(req.params.id);
+    const user = await User.findById(req.params.id).select('+tokenVersion');
     if (!user || user.role === 'admin') return res.status(404).json({ message: 'ইউজার পাওয়া যায়নি' });
 
     let password = String(req.body.password || '');
@@ -195,6 +195,7 @@ exports.setPassword = async (req, res) => {
     user.password = await bcrypt.hash(password, 10);
     user.initialPasswordEnc = encryptCredential(password);
     user.credentialUpdatedAt = new Date();
+    user.tokenVersion = (Number(user.tokenVersion) || 0) + 1;
     await user.save();
     res.json({ message: 'পাসওয়ার্ড পরিবর্তন হয়েছে', password });
   } catch (err) {

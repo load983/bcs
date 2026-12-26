@@ -21,6 +21,7 @@ const { getTeacherStatus, getActiveTeacherIds } = require('../utils/subscription
 const { isFeatureEnabled } = require('../utils/features');
 const { announceExamPublished } = require('./messageController');
 const Announcement = require('../models/Announcement');
+const ExamFeedback = require('../models/ExamFeedback');
 const { storeOriginalSource, deleteSource } = require('../utils/originalSourceStore');
 
 // 8 অক্ষরের ইউনিক এক্সাম কোড তৈরি করার হেলপার ফাংশন
@@ -471,27 +472,37 @@ exports.finalizePending = async (req, res) => {
       return res.status(400).json({ message: 'কমপক্ষে একটি সম্পূর্ণ প্রশ্ন (দুটি অপশন ও সঠিক উত্তরসহ) থাকতে হবে' });
     }
 
-    await Question.deleteMany({ exam: exam._id });
-    await Question.insertMany(
-      valid.map((q, index) => ({
-        exam: exam._id,
-        questionText: q.questionText,
-        type: q.type || 'mcq',
-        gradingRubric: q.gradingRubric,
-        gradingRubricAudio: q.gradingRubricAudio,
-        options: q.options,
-        correctOptionIndex: q.correctOptionIndex,
-        explanation: q.explanation,
-        questionAudio: q.questionAudio,
-        explanationAudio: q.explanationAudio,
-        explanationMedia: q.explanationMedia,
-        diagram: cleanDiagram(q.diagram),
-        diagramSource: cleanDiagram(q.diagram) ? cleanDiagramSource(q.diagramSource) : undefined,
-        diagrams: cleanDiagrams(q.diagrams),
-        optionImages: q.optionImages,
-        order: index,
-      }))
-    );
+    const oldQuestions = await Question.find({ exam: exam._id }).select('_id').lean();
+    let insertedQuestions;
+    try {
+      insertedQuestions = await Question.insertMany(
+        valid.map((q, index) => ({
+          exam: exam._id,
+          questionText: q.questionText,
+          type: q.type || 'mcq',
+          gradingRubric: q.gradingRubric,
+          gradingRubricAudio: q.gradingRubricAudio,
+          options: q.options,
+          correctOptionIndex: q.correctOptionIndex,
+          explanation: q.explanation,
+          questionAudio: q.questionAudio,
+          explanationAudio: q.explanationAudio,
+          explanationMedia: q.explanationMedia,
+          diagram: cleanDiagram(q.diagram),
+          diagramSource: cleanDiagram(q.diagram) ? cleanDiagramSource(q.diagramSource) : undefined,
+          diagrams: cleanDiagrams(q.diagrams),
+          optionImages: q.optionImages,
+          order: index,
+        }))
+      );
+    } catch (insertErr) {
+      const partialIds = (insertErr.insertedDocs || []).map((question) => question._id).filter(Boolean);
+      if (partialIds.length) {
+        try { await Question.deleteMany({ _id: { $in: partialIds } }); }
+        catch (cleanupErr) { console.error('Failed to clean partial pending-exam questions:', cleanupErr.message); }
+      }
+      throw insertErr;
+    }
 
     try {
       exam.title = draft.title.trim();
@@ -501,9 +512,15 @@ exports.finalizePending = async (req, res) => {
       exam.draftData = undefined;
       await exam.save();
     } catch (saveErr) {
-      await Question.deleteMany({ exam: exam._id }); // অর্ধেক কাজ পড়ে থাকতে দেওয়া হবে না
+      await Question.deleteMany({ _id: { $in: insertedQuestions.map((question) => question._id) } });
       throw saveErr;
     }
+
+    // Only retire the previous set after the replacement questions and exam
+    // document have both been saved successfully.
+    const replacedIds = new Set(insertedQuestions.map((question) => String(question._id)));
+    const obsoleteIds = oldQuestions.map((question) => question._id).filter((questionId) => !replacedIds.has(String(questionId)));
+    if (obsoleteIds.length) await Question.deleteMany({ _id: { $in: obsoleteIds } });
 
     res.status(201).json({ exam: summarizeExam(exam), questionCount: valid.length });
   } catch (err) {
@@ -1417,6 +1434,7 @@ exports.deleteExam = async (req, res) => {
 
     await Question.deleteMany({ exam: exam._id });
     await Attempt.deleteMany({ exam: exam._id });
+    await ExamFeedback.deleteMany({ exam: exam._id });
     await Announcement.deleteMany({ exam: exam._id }); // পরীক্ষার নোটিফিকেশনও মুছে যাবে
 
     // ফাইল সেফলি ডিলিট

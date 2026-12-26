@@ -75,7 +75,7 @@ export default function ExamEditor() {
   useEffect(() => { dispatch(fetchExamById(id)); }, [dispatch, id]);
 
   useEffect(() => {
-    if (currentExam) {
+    if (currentExam && String(currentExam._id || currentExam.id) === String(id)) {
       const sch = currentExam.settings?.schedule || {};
       setSettings({
         ...currentExam.settings,
@@ -89,7 +89,7 @@ export default function ExamEditor() {
       setClassIds((currentExam.classRefs || []).map((c) => c._id || c));
       setResourceLinkInput(currentExam.resource?.kind === 'link'? currentExam.resource.link : '');
     }
-  }, [currentExam]);
+  }, [currentExam, id]);
 
   const publishIssues = (questions || []).map((question, index) => ({
     question,
@@ -97,7 +97,7 @@ export default function ExamEditor() {
     issueKeys: getPublishIssueKeys(question, currentExam?.settings || {}),
   })).filter((item) => item.issueKeys.length > 0);
 
-  if (!currentExam ||!settings) return <p className="text-center mt-10 dark:text-white">{t('common.loading')}</p>;
+  if (!currentExam || String(currentExam._id || currentExam.id) !== String(id) || !settings) return <p className="text-center mt-10 dark:text-white">{t('common.loading')}</p>;
 
   const saveSettings = async () => {
     const totalTimeMinutes = Number(settings.totalTimeMinutes);

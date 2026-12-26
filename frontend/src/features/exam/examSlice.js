@@ -172,6 +172,7 @@ const initialState = {
   resultsDisabledMessage: null,
   resultsExamId: null,
   shareLink: null, 
+  currentExamRequestId: null,
   loading: false, 
   error: null 
 };
@@ -183,6 +184,7 @@ const examSlice = createSlice({
     clearCurrentExam: (s) => { 
       s.currentExam = null; 
       s.questions = []; 
+      s.currentExamRequestId = null;
       s.results = [];
       s.resultsDisabledMessage = null;
       s.resultsExamId = null;
@@ -195,11 +197,16 @@ const examSlice = createSlice({
   extraReducers: (b) => {
     b.addCase(fetchExams.fulfilled, (s, a) => { s.exams = Array.isArray(a.payload) ? a.payload : a.payload.exams || []; })
      .addCase(fetchMyExams.fulfilled, (s, a) => { s.exams = Array.isArray(a.payload) ? a.payload : a.payload.exams || []; })
-     .addCase(fetchExamById.fulfilled, (s, a) => { 
+     .addCase(fetchExamById.pending, (s, a) => {
+        s.currentExamRequestId = a.meta.requestId;
+      })
+     .addCase(fetchExamById.fulfilled, (s, a) => {
+        if (s.currentExamRequestId !== a.meta.requestId) return;
         const ex = a.payload?.exam || a.payload?.data || a.payload;
         s.currentExam = ex; 
         s.questions = a.payload?.questions || ex?.questions || []; 
         s.shareLink = a.payload?.shareLink || null; 
+        s.currentExamRequestId = null;
       })
      .addCase(fetchExamByCode.fulfilled, (s, a) => {
         const ex = a.payload?.exam || a.payload?.data || a.payload;
