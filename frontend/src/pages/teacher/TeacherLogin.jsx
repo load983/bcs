@@ -1,10 +1,11 @@
 // ================== pages/teacher/TeacherLogin.jsx ==================
 import React, { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { teacherLogin } from '../../features/auth/authSlice';
 import { useLanguage } from '../../context/LanguageContext';
 import AnimatedAuthCard, { AaField } from '../../components/AnimatedAuthCard';
+import { getSafeTeacherReturnPath } from '../../utils/sessionExpiry';
 
 export default function TeacherLogin() {
   const { t } = useLanguage();
@@ -12,13 +13,14 @@ export default function TeacherLogin() {
   const [password, setPassword] = useState('');
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { status, error } = useSelector((s) => s.auth);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     const result = await dispatch(teacherLogin({ email, password }));
     if (teacherLogin.fulfilled.match(result)) {
-      navigate('/teacher/dashboard');
+      navigate(getSafeTeacherReturnPath(searchParams.get('next')));
     }
   };
 
@@ -44,6 +46,9 @@ export default function TeacherLogin() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
+        {searchParams.get('sessionExpired') === '1' && (
+          <p className="aa-error" role="alert">{t('auth.sessionExpired')}</p>
+        )}
         <p className="aa-switch" style={{ textAlign: 'right', marginTop: '-8px' }}>
           <a href="/teacher/reset-password">পাসওয়ার্ড ভুলে গেছেন?</a>
         </p>

@@ -1,7 +1,8 @@
 // ================== api/axiosClient.js ==================
 import axios from 'axios';
 import { translateMessage, getLang } from '../context/LanguageContext';
-import { getStoredItem } from '../utils/safeStorage';
+import { getStoredItem, removeStoredItem } from '../utils/safeStorage';
+import { getSessionExpiredRedirect } from '../utils/sessionExpiry';
 
 const getBaseUrl = () => {
   // Published container serves both React and Express from one origin.
@@ -48,7 +49,16 @@ axiosClient.interceptors.response.use(
         error.response.data = d;
       } catch { /* Keep non-JSON error bodies unchanged. */ }
     }
+    const sessionExpired = error.response?.status === 401 && d?.message === 'টোকেনের মেয়াদ শেষ অথবা অবৈধ';
     if (d && typeof d.message === 'string') d.message = translateMessage(d.message);
+    if (sessionExpired && typeof window !== 'undefined') {
+      const redirect = getSessionExpiredRedirect(window.location.pathname, window.location.search);
+      if (redirect) {
+        removeStoredItem('token');
+        removeStoredItem('user');
+        window.location.replace(redirect);
+      }
+    }
     if (error.response?.status === 402 && d?.code === 'SUBSCRIPTION_REQUIRED') {
       if (!window.location.pathname.startsWith('/teacher/subscribe')) {
         window.location.assign('/teacher/subscribe');

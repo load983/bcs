@@ -593,6 +593,10 @@ const entries = {
   },
   'createMcq.pendingLoadFailed': { bn: 'পেন্ডিং পরীক্ষাটি লোড করা যায়নি', en: "Couldn't load the pending exam" },
   'createMcq.nothingToSave': { bn: 'সংরক্ষণ করার মতো কিছু লেখা হয়নি', en: 'There is nothing to save yet' },
+  'auth.sessionExpired': {
+    bn: 'আপনার সেশনের মেয়াদ শেষ হয়েছে। আবার লগইন করুন—এই ব্রাউজারে রাখা অসমাপ্ত লেখা নিরাপদ আছে।',
+    en: 'Your session expired. Sign in again; your unfinished work saved in this browser is safe.',
+  },
   'dash.tabPending': { bn: 'পেন্ডিং ({n})', en: 'Pending ({n})' },
   'dash.noPending': { bn: 'কোনো পেন্ডিং পরীক্ষা নেই।', en: 'No pending exams.' },
   'dash.pendingBadge': { bn: 'পেন্ডিং', en: 'Pending' },
