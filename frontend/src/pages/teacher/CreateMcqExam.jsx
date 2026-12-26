@@ -125,6 +125,7 @@ export default function CreateMcqExam() {
   const pendingIdRef = useRef(null); // সার্ভারে থাকা পেন্ডিং পরীক্ষার id
   const syncedRef = useRef(''); // সর্বশেষ যে অবস্থা সার্ভারে সংরক্ষিত
   const timerRef = useRef(null);
+  const retryCountRef = useRef(0);
   const queueRef = useRef(Promise.resolve()); // সংরক্ষণগুলো একটার পর একটা চলবে (ডুপ্লিকেট এড়াতে)
   const epochRef = useRef(0);
   const doneRef = useRef(false); // চূড়ান্ত/বাতিল হয়ে গেলে আর অটো-সেভ নয়
@@ -159,6 +160,7 @@ export default function CreateMcqExam() {
           pendingIdRef.current = ex._id;
           setPendingId(ex._id);
           syncedRef.current = snap;
+          retryCountRef.current = 0;
           setSaveState('saved');
           writeLocal(storageKey, { pendingId: ex._id, savedAt: Date.now(), data: { title: ti, classIds: ci, questions: plainQs } });
           return ex;
@@ -172,6 +174,18 @@ export default function CreateMcqExam() {
     },
     [storageKey]
   );
+
+  // Mobile connections can briefly drop; retry failed autosaves without
+  // requiring another edit. Keep retries bounded and preserve the local copy.
+  useEffect(() => {
+    if (!ready || doneRef.current || saveState !== 'error' || retryCountRef.current >= 3) return undefined;
+    const delays = [2000, 5000, 10000];
+    const retryTimer = setTimeout(() => {
+      retryCountRef.current += 1;
+      persistToServer();
+    }, delays[retryCountRef.current]);
+    return () => clearTimeout(retryTimer);
+  }, [ready, saveState, persistToServer]);
 
   const applyDraft = (d, id, markSynced) => {
     const qs = withKeys(d.questions);
